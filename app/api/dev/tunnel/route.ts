@@ -5,15 +5,14 @@ import { blockInProduction } from "../../../../lib/dev-only";
 // redirects back to, and whether the tunnel is actually up. Two environments:
 //   • Codespaces — GitHub forwards every port to a public HTTPS URL and injects
 //     the parts to build it, so there's nothing to start and no probe.
-//   • local dev  — the Flynet dev tunnel (`flynet dev`). Its public address is
-//     REDIRECT_URI minus /callback (the dev setup / maker-token redemption
-//     writes REDIRECT_URI), and we probe that URL to see if it's live.
+//   • local dev  — a tunnel such as ngrok. Its public address is REDIRECT_URI
+//     minus /callback (set in the dev setup drawer), and we probe that URL to see if it's live.
 // Dev-only — see lib/dev-only.ts.
 
 type TunnelStatus = {
   running: boolean;
   url: string | null;
-  kind: "codespaces" | "flynet";
+  kind: "codespaces" | "tunnel";
 };
 
 export async function GET() {
@@ -33,7 +32,7 @@ export async function GET() {
     } satisfies TunnelStatus);
   }
 
-  // The Flynet dev tunnel's public address is REDIRECT_URI without /callback.
+  // The tunnel's public address is REDIRECT_URI without /callback.
   const redirect = process.env.REDIRECT_URI?.trim();
   const url = redirect
     ? redirect.replace(/\/callback\/?$/, "").replace(/\/+$/, "")
@@ -45,7 +44,7 @@ export async function GET() {
     return NextResponse.json({
       running: false,
       url: null,
-      kind: "flynet",
+      kind: "tunnel",
     } satisfies TunnelStatus);
   }
 
@@ -65,5 +64,5 @@ export async function GET() {
     running = false;
   }
 
-  return NextResponse.json({ running, url, kind: "flynet" } satisfies TunnelStatus);
+  return NextResponse.json({ running, url, kind: "tunnel" } satisfies TunnelStatus);
 }

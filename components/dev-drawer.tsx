@@ -14,11 +14,11 @@ import { AnimatePresence, motion } from "framer-motion";
 type FieldStatus = { isSet: boolean; masked: string | null };
 // Step 2's backend reports the public URL sign-in redirects back to, plus which
 // environment produced it: a Codespace forwards a URL automatically, local dev
-// derives it from REDIRECT_URI (the Flynet dev tunnel). The UI branches on `kind`.
+// derives it from REDIRECT_URI (your ngrok tunnel). The UI branches on `kind`.
 type TunnelStatus = {
   running: boolean;
   url: string | null;
-  kind: "codespaces" | "flynet";
+  kind: "codespaces" | "tunnel";
 };
 
 type View = "setup" | "deploy";
@@ -62,7 +62,7 @@ const CREDENTIALS: {
   {
     name: "REDIRECT_URI",
     label: "Redirect URI",
-    help: "Your tunnel (or deployed) https URL + /callback. Usually filled in for you when you redeem a maker token; the tunnel runs at this URL minus /callback.",
+    help: "Your tunnel (or deployed) https URL + /callback. The tunnel runs at this URL minus /callback.",
     secret: false,
     placeholder: "https://<your-tunnel>/callback",
   },
@@ -364,7 +364,6 @@ function CredentialsStep() {
       done={allSet}
       hint="API key, OAuth client id/secret, and redirect URI. Verified, then written to .env.local."
     >
-      <RedeemToken onRedeemed={load} />
       {loading ? (
         <Skeleton />
       ) : (
@@ -462,96 +461,13 @@ function CredentialsStep() {
   );
 }
 
-// Redeem a one-time maker token (mk_otk_…) instead of pasting each credential.
-// Posts to the dev-only /api/dev/redeem route, which exchanges the token
-// server-side and writes the returned keys to .env.local — the secret never
-// reaches the browser. On success it pokes the credentials step to refresh.
-function RedeemToken({ onRedeemed }: { onRedeemed: () => void }) {
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  async function redeem() {
-    const t = token.trim();
-    if (!t) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await fetch("/api/dev/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: t }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        const extra = Array.isArray(data.responseFields)
-          ? ` (response had: ${data.responseFields.join(", ")})`
-          : "";
-        throw new Error((data.error ?? "Couldn't redeem the token.") + extra);
-      }
-      const applied: string[] = data.applied ?? [];
-      setMsg({ ok: true, text: `Redeemed ✓ — set ${applied.join(", ")}` });
-      setToken("");
-      onRedeemed();
-    } catch (e) {
-      setMsg({
-        ok: false,
-        text: e instanceof Error ? e.message : "Couldn't redeem the token.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="mb-4 space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
-      <div>
-        <p className="text-sm font-medium text-foreground">Have a maker token?</p>
-        <p className="text-[11px] leading-relaxed text-subtle">
-          Paste a one-time <code className="font-mono">mk_otk_…</code> token to
-          fetch and fill these credentials automatically — no need to enter each
-          one below.
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        <input
-          type="password"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") redeem();
-          }}
-          placeholder="mk_otk_…"
-          className="min-w-0 flex-1 rounded-xl border border-strong bg-surface-low px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary focus:outline-none"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button
-          type="button"
-          onClick={redeem}
-          disabled={busy || !token.trim()}
-          className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 active:bg-primary-dim disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {busy ? "Redeeming…" : "Redeem"}
-        </button>
-      </div>
-      {msg ? (
-        <p className={`text-xs ${msg.ok ? "text-success" : "text-failure"}`}>
-          {msg.text}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-// ── Step 2: Flynet dev tunnel ────────────────────────────────────────────────
-// The public sign-in URL. Its address is REDIRECT_URI minus /callback (written
-// when you redeem a maker token, or set by hand in step 1), and the tunnel
-// itself is started with `flynet dev`. Hand this prompt to the agent to start
-// it without juggling a second terminal — the agent reports the URL and never
-// touches .env.local.
+// ── Step 2: dev tunnel ───────────────────────────────────────────────────────
+// The public sign-in URL. Its address is REDIRECT_URI minus /callback (set by
+// hand in step 1), and the tunnel itself is started with ngrok. Hand this prompt
+// to the agent to start it without juggling a second terminal — the agent
+// reports the URL and never touches .env.local.
 const AGENT_TUNNEL_PROMPT =
-  "Start my Flynet dev tunnel by running `flynet dev` in the project, then tell " +
+  "Start a tunnel to my local app by running `ngrok http 3000`, then tell " +
   "me the public https URL to open. Don't touch .env.local.";
 
 function TunnelStep() {
@@ -565,7 +481,7 @@ function TunnelStep() {
       const res = await fetch("/api/dev/tunnel");
       setStatus((await res.json()) as TunnelStatus);
     } catch {
-      setStatus({ running: false, url: null, kind: "flynet" });
+      setStatus({ running: false, url: null, kind: "tunnel" });
     } finally {
       setLoading(false);
     }
@@ -576,7 +492,7 @@ function TunnelStep() {
   }, [load]);
 
   const running = status?.running ?? false;
-  const kind = status?.kind ?? "flynet";
+  const kind = status?.kind ?? "tunnel";
   const isCodespace = kind === "codespaces";
   const url = status?.url ?? null;
 
@@ -594,7 +510,7 @@ function TunnelStep() {
   return (
     <Section
       index={2}
-      title={isCodespace ? "Cloud preview URL" : "Flynet dev tunnel"}
+      title={isCodespace ? "Cloud preview URL" : "Dev tunnel"}
       done={running}
       hint={
         isCodespace
@@ -670,13 +586,13 @@ function TunnelStep() {
             Tunnel is not running
           </div>
 
-          {/* The tunnel needs the API key (step 1) first, then `flynet dev`.
-              Easiest path: hand the agent the prompt and let it start the tunnel
+          {/* Easiest path: hand the agent the prompt and let it start the tunnel
               and report the URL. */}
           <p className="text-xs leading-relaxed text-subtle">
-            Add your Flynet API key first (step 1), then start the tunnel with{" "}
-            <code className="font-mono text-foreground">flynet dev</code>. Easiest
-            is to let your agent do it:
+            Start the tunnel with{" "}
+            <code className="font-mono text-foreground">ngrok http 3000</code>,
+            then set its URL + /callback as your redirect URI (step 1). Easiest is
+            to let your agent start it:
           </p>
           <div className="flex items-start gap-2 rounded-xl border border-strong bg-surface-low px-3 py-2">
             <code className="flex-1 font-mono text-xs leading-relaxed text-foreground">
@@ -691,9 +607,9 @@ function TunnelStep() {
           </p>
           <div className="flex items-center gap-2 rounded-xl border border-strong bg-surface-low px-3 py-2">
             <code className="flex-1 font-mono text-xs text-foreground">
-              flynet dev
+              ngrok http 3000
             </code>
-            <CopyIconButton text="flynet dev" label="Copy command" />
+            <CopyIconButton text="ngrok http 3000" label="Copy command" />
           </div>
         </div>
       )}
@@ -788,20 +704,18 @@ function DeployView() {
             <span>
               No need to set{" "}
               <code className="font-mono text-foreground">REDIRECT_URI</code> —
-              the app derives it from your Vercel production URL. Just whitelist{" "}
+              the app derives it from your Vercel production URL. Just ask Blackbird to
+              whitelist{" "}
               <code className="font-mono text-foreground">
                 https://&lt;your-app&gt;.vercel.app/callback
               </code>{" "}
-              at{" "}
+              by emailing{" "}
               <a
-                href="https://make.flynet.org/"
-                target="_blank"
-                rel="noreferrer"
+                href="mailto:support@blackbird.xyz"
                 className="text-primary-bright underline underline-offset-2"
               >
-                make.flynet.org
-              </a>{" "}
-              (sign in with your Slack email). On a custom domain, set{" "}
+                support@blackbird.xyz
+              </a>. On a custom domain, set{" "}
               <code className="font-mono text-foreground">REDIRECT_URI</code> to
               that domain&apos;s <code className="font-mono text-foreground">/callback</code>{" "}
               instead.
@@ -843,18 +757,16 @@ function DeployView() {
         Heads up: don&apos;t carry your local{" "}
         <code className="font-mono">REDIRECT_URI</code> (the tunnel/Codespace URL)
         over to Vercel — the app derives the right one from your production
-        domain. The one thing you must do is whitelist your{" "}
+        domain. The one thing you must do is have Blackbird whitelist your{" "}
         <code className="font-mono">https://&lt;your-app&gt;.vercel.app/callback</code>{" "}
-        at{" "}
+        (email{" "}
         <a
-          href="https://make.flynet.org/"
-          target="_blank"
-          rel="noreferrer"
+          href="mailto:support@blackbird.xyz"
           className="underline underline-offset-2"
         >
-          make.flynet.org
-        </a>{" "}
-        or sign-in will fail.
+          support@blackbird.xyz
+        </a>
+        ) or sign-in will fail.
       </p>
     </div>
   );

@@ -34,7 +34,7 @@ Quickstart below still works.
 
 - Node 20 or newer
 - npm
-- A Flynet **Discovery API key** (request one through the Flynet developer portal)
+- A Flynet **Discovery API key** (email [support@blackbird.xyz](mailto:support@blackbird.xyz) to request one)
 
 ## Quickstart
 
@@ -116,21 +116,16 @@ The wallet and passport need a member token. There are two ways to get one:
 
    > **Local dev needs a tunnel.** The Blackbird edge rejects `localhost` /
    > `127.0.0.1` redirect URIs before they reach the OAuth server, so the
-   > sign-in flow can't complete on a bare localhost URL. The everyday command
-   > is **`flynet make`** — it opens a tunnel to your local app at a
-   > `*.local.make.flynet.org` URL. Run it, whitelist
-   > `https://<your-subdomain>.local.make.flynet.org/callback` for your OAuth app
-   > at [make.flynet.org](https://make.flynet.org/) (sign in with your Slack
-   > email), set it as `REDIRECT_URI`, and open the app through the tunnel URL —
-   > the session cookies are host-scoped, so the whole flow has to run on that
-   > host.
-   >
-   > _Fallback:_ if `flynet make` isn't available, you can use ngrok instead.
-   > First time with ngrok, make a free account at
+   > sign-in flow can't complete on a bare localhost URL. Use ngrok:
+   > the first time, make a free account at
    > [dashboard.ngrok.com/signup](https://dashboard.ngrok.com/signup) and run
    > `ngrok config add-authtoken <token>` once (it won't tunnel without it), then
-   > `ngrok http 3000` and whitelist the `https://<your-subdomain>.ngrok.app/callback`
-   > URL the same way.
+   > run `ngrok http 3000`. Use a reserved ngrok domain so the URL stays the same.
+   >
+   > Email [support@blackbird.xyz](mailto:support@blackbird.xyz) to have
+   > `https://<your-subdomain>.ngrok.app/callback` whitelisted for your OAuth app,
+   > set it as `REDIRECT_URI`, and open the app through the tunnel URL — the
+   > session cookies are host-scoped, so the whole flow has to run on that host.
    >
    > In a **Codespace** you can skip the tunnel entirely: the forwarded port
    > already has a public URL, so the Dev Setup drawer detects it and sets
